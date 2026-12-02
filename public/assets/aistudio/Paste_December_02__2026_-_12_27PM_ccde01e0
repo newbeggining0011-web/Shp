@@ -1,0 +1,2438 @@
+SOFTWARE REQUIREMENTS SPECIFICATION (SRS)
+
+Offline-First Shop Management System with Automatic Customer Udhaar Synchronization
+
+Project Name: Shop Manager
+Platform: Android
+Application Type: Offline-first retail management application
+Primary User: Shop Owner
+Secondary Users: Authorized Shop Employees (optional) and Customers (read-only statement access)
+Primary Language: English, with future support for Hindi
+Currency: Indian Rupee (INR / ₹)
+Primary Database: Encrypted SQLite
+Customer Statement Platform: Google Sheets
+Internet Dependency: Optional; required only for customer statement synchronization and online Google account authorization.
+
+Document Version: 1.0
+Status: Development Specification
+
+---
+
+1. PROJECT OBJECTIVE
+
+Develop a complete Android Shop Management Application that allows a shop owner to manage all shop activities from a single Android phone without requiring an internet connection for daily operations.
+
+The application must provide:
+
+1. Customer management.
+2. Udhaar (credit/khata) management.
+3. Product and inventory management.
+4. Sales and billing.
+5. Purchase and supplier management.
+6. Payment collection.
+7. Expense management.
+8. Business analytics and reports.
+9. Automatic customer-specific Google Sheets synchronization.
+10. Customer read-only access to their individual financial statements.
+11. Automatic local backups.
+12. Manual encrypted backup and restoration using USB or another phone.
+13. Strong authentication, authorization and data integrity controls.
+14. Complete transaction history and audit logs.
+
+1.1 Core architectural principle
+
+The local Android database must always remain the primary and authoritative source of business information.
+
+Google Sheets must only contain a synchronized copy of the relevant customer ledger.
+
+The application must NEVER depend on Google Sheets, an internet connection, a cloud database or an external server to complete normal shop operations.
+
+If the internet is unavailable for 30 days, 90 days or longer, the application must continue to operate normally.
+
+1.2 Primary usage scenario
+
+The owner operates one shop using one Android phone.
+
+The owner can:
+
+- Record a sale.
+- Add udhaar to a customer.
+- Receive a payment.
+- Add products.
+- Update stock.
+- View outstanding balances.
+- Generate invoices.
+- Generate statements.
+- View reports.
+- Export Excel and PDF files.
+- Create backups.
+
+All of these operations must work offline.
+
+When internet becomes available, the application automatically synchronizes customer-specific statements to Google Sheets.
+
+Customers must not be able to modify their financial records.
+
+---
+
+2. DEVELOPMENT TECHNOLOGY AND ARCHITECTURE
+
+The AI development agent must use a maintainable, production-oriented technology stack.
+
+2.1 Required technology stack
+
+Component| Technology
+Mobile application| Flutter
+Programming language| Dart
+Architecture| Clean Architecture
+State management| Riverpod
+Local database| SQLite
+Database encryption| SQLCipher
+Database abstraction| Drift
+Secure key storage| Android Keystore through a maintained secure-storage library
+Background synchronization| Android WorkManager
+Google Sheets integration| Google Sheets API
+Google account authorization| Google OAuth 2.0
+Customer sharing| Google Drive API
+Excel export| XLSX
+PDF generation| Flutter PDF libraries
+Barcode scanning| Camera/barcode scanning library
+Local notifications| Flutter local notifications
+Automated testing| Flutter Test and integration testing
+Version control| Git
+
+The development agent must select maintained, compatible package versions and commit the dependency lockfile.
+
+Do not use abandoned or unmaintained packages for security-critical functionality.
+
+2.2 Architecture
+
+Implement the application using the following layers:
+
+Presentation Layer
+
+Responsible for:
+
+- Screens.
+- Forms.
+- Navigation.
+- Input validation feedback.
+- Dashboard.
+- Reports.
+- User interaction.
+
+Domain Layer
+
+Responsible for:
+
+- Business rules.
+- Customer balance calculation.
+- Inventory calculation.
+- Sales calculation.
+- Payment allocation.
+- Financial validation.
+- Transaction reversal rules.
+
+Data Layer
+
+Responsible for:
+
+- SQLite database.
+- Repository implementations.
+- Database transactions.
+- Audit logs.
+- Backup and restore.
+- Export and import.
+
+Integration Layer
+
+Responsible for:
+
+- Google OAuth.
+- Google Sheets API.
+- Google Drive sharing permissions.
+- Background synchronization.
+- Retry mechanisms.
+
+The integration layer must not be required for core business operations.
+
+2.3 Application operation modes
+
+The application must support three states:
+
+1. Offline: All local operations available; customer synchronization queued.
+2. Online: All local operations available; eligible synchronization tasks executed.
+3. Synchronization Error: Local operations remain available; failed synchronization is recorded and retried.
+
+The UI must clearly display the current synchronization state.
+
+---
+
+3. USER ROLES AND PERMISSIONS
+
+The initial version is designed for one owner using one Android phone.
+
+However, the database and permission architecture should support additional employees in future versions.
+
+3.1 Owner / Administrator
+
+The owner must have permission to:
+
+- View all dashboard information.
+- Create and manage customers.
+- Create and manage products.
+- Record sales.
+- Record purchases.
+- Receive payments.
+- Manage supplier accounts.
+- Record expenses.
+- View financial reports.
+- Export records.
+- Create backups.
+- Restore backups.
+- Configure Google Sheets.
+- Approve financial corrections.
+- View audit history.
+- Manage security settings.
+- Revoke customer statement access.
+
+3.2 Employee role (future-ready)
+
+The application should support employee accounts with configurable permissions.
+
+Example permissions:
+
+- Create sales.
+- Add customers.
+- Record payments.
+- View product stock.
+- View customer balances.
+- Cannot delete transactions.
+- Cannot restore backups.
+- Cannot modify security settings.
+- Cannot approve corrections without owner authorization.
+
+3.3 Customer role
+
+Customers must never receive owner application access.
+
+Customers may only:
+
+- View their own statement.
+- View their own outstanding balance.
+- View their own transactions.
+- View payment history.
+- Download their statement if permitted.
+
+Customers must not:
+
+- Edit a statement.
+- Delete transactions.
+- Add transactions.
+- Modify balances.
+- View another customer's records.
+- Access owner data.
+
+Customer permissions must be enforced by Google Drive sharing permissions, not merely by hiding buttons in the application.
+
+---
+
+4. APPLICATION NAVIGATION AND USER INTERFACE
+
+The application must use a simple, modern, professional and mobile-friendly design.
+
+The interface should be optimized for everyday use by a shopkeeper.
+
+Use:
+
+- Large touch-friendly buttons.
+- Clear labels.
+- Simple forms.
+- Fast search.
+- Readable financial figures.
+- INR formatting.
+- Consistent colors.
+- Light and dark themes.
+- Confirmation dialogs for dangerous operations.
+
+4.1 Main navigation
+
+The application must include these main sections:
+
+1. Dashboard
+2. Sales
+3. Udhaar / Khata
+4. Customers
+5. Products / Inventory
+6. Purchases
+7. Suppliers
+8. Expenses
+9. Reports
+10. Customer Sharing
+11. Backup and Restore
+12. Settings
+
+The developer may use bottom navigation for frequently used sections and a navigation drawer for secondary modules.
+
+4.2 Login screen
+
+The first screen must provide:
+
+- Owner PIN login.
+- Optional biometric authentication.
+- Forgot PIN / recovery process.
+- App lock status.
+
+The application must not contain a hidden universal PIN or hardcoded default production password.
+
+First-time setup must require the owner to create a secure PIN and establish a recovery method.
+
+---
+
+5. MODULE 1: DASHBOARD
+
+The dashboard must display an overview of the shop's financial and operational position.
+
+5.1 Dashboard metrics
+
+Display:
+
+- Today's total sales.
+- Today's cash sales.
+- Today's credit sales.
+- Today's payments received.
+- Today's expenses.
+- Total outstanding customer udhaar.
+- Total customer count.
+- Total products.
+- Low-stock products.
+- Out-of-stock products.
+- Total purchases.
+- Supplier outstanding balance.
+- Estimated gross profit.
+- Net operating result, where sufficient expense data exists.
+
+5.2 Dashboard quick actions
+
+Provide buttons for:
+
+- New Sale.
+- Add Udhaar.
+- Receive Payment.
+- Add Customer.
+- Add Product.
+- Record Purchase.
+- Add Expense.
+- View Outstanding Customers.
+
+5.3 Date filters
+
+Allow:
+
+- Today.
+- Yesterday.
+- Last 7 days.
+- Last 30 days.
+- Current month.
+- Previous month.
+- Custom date range.
+
+5.4 Dashboard calculation requirements
+
+All dashboard numbers must be derived from the database.
+
+Do not maintain independently editable dashboard totals.
+
+Dashboard calculations must be consistent with the underlying transaction records.
+
+---
+
+6. MODULE 2: CUSTOMER MANAGEMENT
+
+Create a separate profile for every customer.
+
+6.1 Customer fields
+
+Each customer must have:
+
+- Unique customer ID.
+- Customer name.
+- Mobile number.
+- Optional email address.
+- Optional address.
+- Optional notes.
+- Opening balance.
+- Account creation date.
+- Account status.
+- Google account email for statement access, if applicable.
+- Google Sheet ID, if sharing is enabled.
+- Google Sheet URL.
+- Synchronization status.
+- Last successful synchronization time.
+
+Customer IDs must be automatically generated and never reused.
+
+6.2 Customer operations
+
+The owner must be able to:
+
+- Add customers.
+- View customer profiles.
+- Edit permitted customer information.
+- Search by name.
+- Search by mobile number.
+- Filter active/inactive customers.
+- View customer transaction history.
+- View customer outstanding balance.
+- View total purchases.
+- View total payments.
+- Generate statements.
+- Export statements.
+- Enable or disable online statement sharing.
+
+6.3 Duplicate customer prevention
+
+Warn the owner if a customer with the same mobile number already exists.
+
+Do not automatically merge customer accounts.
+
+Any merge operation must require explicit owner approval, preserve both accounts' transaction histories and create an audit record.
+
+6.4 Customer account deactivation
+
+Deactivating a customer must not delete their historical transactions.
+
+Their financial history must remain accessible to the owner.
+
+---
+
+7. MODULE 3: UDHAR / CUSTOMER KHATA MANAGEMENT
+
+This is the most important financial module.
+
+Implement it using a transaction-based ledger system.
+
+7.1 Customer ledger
+
+Every customer must have an individual ledger.
+
+The ledger must display:
+
+- Transaction date.
+- Transaction time.
+- Transaction ID.
+- Description.
+- Transaction type.
+- Debit amount.
+- Credit amount.
+- Running balance.
+- Payment method.
+- Reference number, if applicable.
+- Created by.
+- Transaction status.
+
+7.2 Ledger calculation
+
+Use the following convention:
+
+- Debit = increases customer receivable.
+- Credit = decreases customer receivable.
+
+Formula:
+
+Customer Balance = Opening Balance + Total Debits - Total Credits
+
+Example:
+
+Opening balance: ₹500
+
+Date| Description| Debit| Credit| Balance
+01 Dec| Opening balance| -| -| ₹500
+02 Dec| Product purchase| ₹300| -| ₹800
+03 Dec| Payment received| -| ₹400| ₹400
+04 Dec| Product purchase| ₹200| -| ₹600
+
+Current outstanding balance = ₹600.
+
+All balances must be calculated using exact integer arithmetic in paise, not floating-point arithmetic.
+
+7.3 Transaction types
+
+Support:
+
+- Opening balance.
+- Credit sale.
+- Manual udhaar addition.
+- Payment received.
+- Partial payment.
+- Full payment.
+- Sales return.
+- Payment reversal.
+- Credit adjustment.
+- Debit adjustment.
+- Transaction correction.
+- Opening balance correction.
+
+Each transaction type must have clearly defined accounting behavior.
+
+7.4 Add udhaar
+
+The owner must be able to:
+
+1. Select customer.
+2. Enter amount or select products.
+3. Enter description.
+4. Select date and time, subject to permissions.
+5. Add optional notes.
+6. Confirm transaction.
+
+The transaction must be saved immediately in the local database.
+
+A successful local save must not depend on internet access.
+
+7.5 Receive payment
+
+The payment form must include:
+
+- Customer selection.
+- Payment amount.
+- Payment method.
+- Payment date.
+- Reference number.
+- Notes.
+
+Payment methods:
+
+- Cash.
+- UPI.
+- Bank transfer.
+- Other.
+
+Partial payment must be supported.
+
+The application must calculate the remaining outstanding balance automatically.
+
+Overpayment must be handled according to a configurable customer advance policy. Do not silently discard excess payment.
+
+7.6 Transaction correction
+
+Historical financial transactions must never be silently overwritten or permanently deleted through normal application operations.
+
+If a transaction is incorrect:
+
+1. Owner selects the transaction.
+2. Owner selects Correction or Reversal.
+3. Application asks for a reason.
+4. Application creates a compensating transaction.
+5. Original transaction remains preserved.
+6. Corrected transaction is added separately.
+7. Both entries are connected through reference IDs.
+8. Audit history records the operation.
+
+The resulting balance must be recalculated from the ledger.
+
+7.7 Customer ledger filters
+
+Provide:
+
+- All transactions.
+- Credit sales.
+- Payments.
+- Adjustments.
+- Reversals.
+- Date range.
+
+7.8 Customer statement generation
+
+Allow:
+
+- PDF statement.
+- Excel statement.
+- Printable statement.
+- Shareable Google Sheets statement.
+
+Statements must include:
+
+- Shop name.
+- Shop contact information.
+- Customer name.
+- Statement generation date.
+- Opening balance.
+- Transactions.
+- Total debit.
+- Total credit.
+- Closing outstanding balance.
+- Statement period.
+
+---
+
+8. MODULE 4: PRODUCT AND INVENTORY MANAGEMENT
+
+8.1 Product fields
+
+Each product must have:
+
+- Unique product ID.
+- Product name.
+- SKU or barcode.
+- Category.
+- Brand, optional.
+- Purchase price.
+- Selling price.
+- Unit of measurement.
+- Available quantity.
+- Minimum stock level.
+- Optional maximum stock level.
+- Product description.
+- Product status.
+- Creation date.
+- Last updated date.
+
+Support configurable units:
+
+- Piece.
+- Packet.
+- Box.
+- Kilogram.
+- Gram.
+- Litre.
+- Millilitre.
+- Metre.
+- Dozen.
+- Other custom units.
+
+8.2 Product operations
+
+The owner must be able to:
+
+- Add products.
+- Edit product details.
+- Search products.
+- Search by barcode.
+- Filter by category.
+- View current stock.
+- View purchase price.
+- View selling price.
+- View stock history.
+- View product-wise sales.
+- View low-stock products.
+- Deactivate products.
+
+8.3 Inventory calculation
+
+Stock must be calculated from stock movement records.
+
+Stock = Opening Stock + Stock In - Stock Out + Returns - Adjustments
+
+All stock movements must have:
+
+- Unique movement ID.
+- Product ID.
+- Movement type.
+- Quantity.
+- Date and time.
+- Reference transaction.
+- Reason.
+- User ID.
+
+8.4 Stock movements
+
+Support:
+
+- Opening stock.
+- Purchase received.
+- Sale.
+- Customer return.
+- Supplier return.
+- Damaged goods.
+- Expired goods.
+- Manual stock adjustment.
+- Correction.
+
+Every manual adjustment must require a reason.
+
+8.5 Low-stock alerts
+
+The application must identify products whose available quantity is at or below their minimum stock threshold.
+
+Display alerts on the dashboard.
+
+8.6 Negative inventory
+
+Provide a configurable setting.
+
+Recommended default: prevent sales that would result in negative stock.
+
+Any override must require explicit owner confirmation and create an audit entry.
+
+---
+
+9. MODULE 5: SALES AND BILLING
+
+The application must provide a simple point-of-sale interface.
+
+9.1 New sale
+
+The owner must be able to:
+
+1. Select or search for a product.
+2. Scan barcode, if supported.
+3. Enter quantity.
+4. Add multiple products.
+5. Apply permitted discounts.
+6. Select customer.
+7. Select payment method.
+8. Enter cash/payment received.
+9. Assign remaining amount to customer udhaar.
+10. Confirm the sale.
+
+9.2 Automatic calculations
+
+Subtotal = Sum of product line totals.
+
+Discounted total = Subtotal - Discount.
+
+Outstanding credit = Total payable - Amount received.
+
+All amounts must use paise-based integer arithmetic.
+
+Taxes, if applicable, must be separately configurable and calculated according to the selected tax configuration.
+
+Do not hardcode GST rates or assume every product is taxable.
+
+9.3 Payment modes
+
+Support:
+
+- Full cash.
+- Full UPI.
+- Bank transfer.
+- Full credit.
+- Partial cash + credit.
+- Partial UPI + credit.
+- Multiple payment methods.
+
+9.4 Sale invoice
+
+Each sale must generate a unique invoice number.
+
+Invoice must include:
+
+- Shop information.
+- Invoice number.
+- Date and time.
+- Product names.
+- Quantities.
+- Unit prices.
+- Discounts.
+- Taxes, if configured.
+- Total.
+- Payment received.
+- Outstanding amount.
+- Customer information.
+
+Allow PDF generation and printing through a supported Android printer workflow.
+
+9.5 Sale cancellation
+
+Never delete a completed sale.
+
+Use a sale reversal or return operation.
+
+The application must restore inventory and reverse the relevant customer receivable or payment entries correctly.
+
+---
+
+10. MODULE 6: PURCHASE MANAGEMENT
+
+Allow the owner to record goods purchased from suppliers.
+
+10.1 Purchase fields
+
+- Purchase ID.
+- Supplier ID.
+- Invoice number.
+- Purchase date.
+- Product.
+- Quantity.
+- Purchase price.
+- Discount.
+- Taxes, if applicable.
+- Total purchase amount.
+- Payment status.
+- Payment method.
+- Notes.
+
+10.2 Purchase workflow
+
+When a purchase is confirmed:
+
+1. Save purchase record.
+2. Save purchase items.
+3. Increase product inventory.
+4. Record supplier payable if unpaid.
+5. Record payment if paid.
+6. Update supplier ledger.
+7. Add audit entries.
+
+All related operations must execute in a single database transaction.
+
+If any step fails, none of the partial changes may remain committed.
+
+10.3 Purchase returns
+
+Support supplier returns.
+
+Returned stock must be deducted from inventory.
+
+Supplier balances must be adjusted accordingly.
+
+---
+
+11. MODULE 7: SUPPLIER MANAGEMENT
+
+Each supplier must have:
+
+- Supplier ID.
+- Name.
+- Contact number.
+- Address.
+- Email.
+- Opening payable balance.
+- Notes.
+- Status.
+
+Supplier ledger must track:
+
+- Opening payable.
+- Purchases.
+- Payments made.
+- Purchase returns.
+- Adjustments.
+- Current outstanding payable.
+
+Formula:
+
+Supplier Payable = Opening Payable + Purchases - Payments - Purchase Returns + Applicable Adjustments.
+
+Never silently modify supplier balances.
+
+---
+
+12. MODULE 8: EXPENSE MANAGEMENT
+
+Allow recording of shop expenses.
+
+Expense categories should include:
+
+- Rent.
+- Electricity.
+- Employee salary.
+- Transport.
+- Maintenance.
+- Packaging.
+- Internet.
+- Other.
+
+Expense record fields:
+
+- Expense ID.
+- Category.
+- Amount.
+- Date.
+- Payment method.
+- Description.
+- Optional receipt attachment.
+- Created timestamp.
+
+Allow:
+
+- Add expense.
+- View expenses.
+- Edit with audit history.
+- Reverse incorrect expenses.
+- Filter by category.
+- Filter by date.
+- Export expense reports.
+
+---
+
+13. MODULE 9: REPORTS AND ANALYTICS
+
+Provide the following reports.
+
+13.1 Sales reports
+
+- Daily sales.
+- Weekly sales.
+- Monthly sales.
+- Custom date range.
+- Product-wise sales.
+- Payment-method-wise sales.
+- Cash sales.
+- Credit sales.
+
+13.2 Udhaar reports
+
+- Total customer outstanding.
+- Customer-wise outstanding.
+- Payment collection report.
+- Outstanding ageing report.
+- Customer transaction history.
+- Overdue customer balances.
+
+Ageing categories should be configurable, with defaults such as:
+
+- 0–7 days.
+- 8–30 days.
+- 31–60 days.
+- 61–90 days.
+- More than 90 days.
+
+13.3 Inventory reports
+
+- Current stock.
+- Low-stock products.
+- Out-of-stock products.
+- Stock valuation.
+- Product movement.
+- Damaged goods.
+- Expired stock, if applicable.
+
+13.4 Profit reports
+
+Distinguish between:
+
+- Revenue.
+- Cost of goods sold.
+- Gross profit.
+- Operating expenses.
+- Estimated net operating profit.
+
+Use an appropriate inventory costing method, preferably weighted average cost for the initial version.
+
+Returns, discounts and purchase costs must be included in the calculations.
+
+Do not label cash received as profit.
+
+13.5 Export options
+
+All relevant reports must support:
+
+- PDF.
+- XLSX.
+- CSV.
+
+Export must work offline.
+
+---
+
+14. MODULE 10: GOOGLE SHEETS CUSTOMER SYNCHRONIZATION
+
+This module is the only normal business module that requires internet access.
+
+Its purpose is to automatically publish customer-specific account statements.
+
+14.1 Source of truth
+
+The local SQLite database is the authoritative source.
+
+Google Sheets is only a read-only customer display.
+
+Google Sheets data must never be imported automatically to overwrite local financial records.
+
+Customer edits must never modify the owner's local ledger.
+
+14.2 Customer-specific spreadsheet architecture
+
+Create a separate Google spreadsheet for every customer who has sharing enabled.
+
+Example:
+
+- Rahul Customer Ledger.
+- Amit Customer Ledger.
+- Suresh Customer Ledger.
+
+Do not expose a master spreadsheet containing all customer records.
+
+The application must maintain a local mapping:
+
+Customer ID -> Google Spreadsheet ID -> Spreadsheet URL -> Sharing Email -> Sync Status.
+
+14.3 First-time setup
+
+The owner must:
+
+1. Connect a Google account using Google OAuth 2.0.
+2. Grant only the permissions needed to create and manage the application's customer spreadsheets.
+3. Select a customer.
+4. Enter and verify their Google account email.
+5. Enable customer sharing.
+6. Create the customer's spreadsheet.
+7. Add the customer's Google account as a Viewer.
+8. Store the spreadsheet ID locally.
+9. Perform an initial statement upload.
+10. Display the shareable link.
+
+Never make customer financial sheets publicly accessible by default.
+
+If a customer does not have a Google account, explain the limitation and offer PDF/Excel sharing instead. Do not silently change their sheet to public access.
+
+14.4 Spreadsheet structure
+
+Each customer spreadsheet must have the following columns:
+
+Column| Description
+Date| Transaction date
+Time| Transaction time
+Transaction ID| Unique identifier
+Description| Transaction details
+Transaction Type| Sale/payment/adjustment
+Debit| Udhaar amount
+Credit| Payment amount
+Balance| Running balance
+Reference| Related invoice or transaction
+
+At the top, display:
+
+- Shop name.
+- Customer name.
+- Statement period.
+- Current outstanding balance.
+- Last updated time.
+- Statement currency.
+
+14.5 Automatic synchronization workflow
+
+When a local transaction is committed:
+
+1. Save transaction in SQLite.
+2. Save corresponding audit record.
+3. Add an item to the synchronization outbox in the same database transaction.
+4. Immediately return control to the user.
+5. If internet is available, attempt synchronization in the background.
+6. If internet is unavailable, retain the pending item.
+7. When internet becomes available, process the pending queue.
+8. Update the corresponding customer spreadsheet.
+9. Verify successful update.
+10. Mark the synchronization task complete.
+11. Update the last successful synchronization time.
+
+Synchronization must never block sales, payments or other shop operations.
+
+14.6 Background synchronization
+
+Use Android WorkManager with network connectivity constraints.
+
+Support:
+
+- Automatic background sync.
+- Retry after network failure.
+- Retry after temporary Google API errors.
+- Manual Sync Now.
+- Pending queue.
+- Failed queue.
+- Sync history.
+- Per-customer sync status.
+
+Use exponential backoff with randomized jitter for temporary errors.
+
+Do not retry permanent authorization or permission failures indefinitely.
+
+14.7 Duplicate prevention
+
+Each transaction must have a stable unique UUID.
+
+Synchronization must be idempotent.
+
+If the same task is retried five times, it must not create five duplicate transaction rows.
+
+Use deterministic row identifiers or a reconciliation strategy based on transaction IDs.
+
+Do not rely only on appending rows without checking transaction identity.
+
+14.8 Statement consistency
+
+The application must calculate the customer statement from the local ledger.
+
+It must update the corresponding Google Sheet from that authoritative data.
+
+Use a deterministic rebuild or safe incremental update strategy.
+
+For correction and reversal entries, the original transaction must remain visible, with the correction clearly identified.
+
+If the local balance changes, the published balance must reflect the recalculated local balance.
+
+14.9 Customer access restrictions
+
+Use Google Drive permissions.
+
+Customer permission: "reader".
+
+Owner permission: "owner" or appropriate manager permission.
+
+The customer must not receive editor access.
+
+Use private, customer-specific sharing.
+
+Do not put personal customer information in public URLs, analytics events or logs.
+
+Provide:
+
+- Share link.
+- Revoke access.
+- Change customer email.
+- Disable synchronization.
+- Retry synchronization.
+
+When access is revoked, remove the customer's Drive permission where possible and record the action.
+
+14.10 OAuth security
+
+Use OAuth 2.0 with the supported Android authorization flow.
+
+The application must not contain:
+
+- Google service-account private keys.
+- Client secrets intended for confidential applications.
+- Hardcoded access tokens.
+- Hardcoded refresh tokens.
+
+Store sensitive authorization tokens using Android Keystore-backed secure storage where supported.
+
+Request minimum required Google API scopes.
+
+Clearly explain to the owner why each permission is required.
+
+Implement token expiration and refresh handling.
+
+Provide a disconnect Google Account option.
+
+Disconnecting Google must not delete local shop data.
+
+14.11 Synchronization failure cases
+
+Handle:
+
+- No internet.
+- Google API unavailable.
+- Expired authorization.
+- Revoked authorization.
+- Customer permission failure.
+- Deleted customer spreadsheet.
+- Deleted or modified rows.
+- API rate limits.
+- Duplicate retry.
+- App closed during synchronization.
+
+On failure:
+
+- Keep local data unchanged.
+- Preserve the pending task.
+- Display the error.
+- Provide a retry option.
+- Never mark an unverified update as successful.
+
+14.12 Customer statement integrity
+
+The app should periodically reconcile the remote spreadsheet with the expected statement.
+
+If customer-facing rows have been altered or deleted externally:
+
+1. Detect the inconsistency where possible.
+2. Record a synchronization integrity warning.
+3. Rebuild the customer-facing sheet from the local ledger after owner confirmation or according to a documented automatic repair policy.
+4. Preserve the local authoritative record.
+5. Add an audit event.
+
+Important: Google Sheets Viewer access prevents ordinary editing by that customer, but it does not prevent copying, screenshots or every form of disclosure.
+
+The system must not claim that customer-facing spreadsheet data is cryptographically tamper-proof.
+
+---
+
+15. MODULE 11: OFFLINE-FIRST FUNCTIONALITY
+
+Offline operation is a mandatory requirement, not an optional feature.
+
+15.1 Offline operations
+
+The following must work without internet:
+
+- Owner login after initial setup.
+- Dashboard.
+- Customer management.
+- Product management.
+- Sales.
+- Billing.
+- Udhaar.
+- Payment collection.
+- Inventory.
+- Purchases.
+- Suppliers.
+- Expenses.
+- Reports.
+- PDF export.
+- Excel export.
+- Local search.
+- Local backups.
+- Local audit history.
+
+15.2 Offline database
+
+All operational records must be stored locally.
+
+The application must not require an external database connection.
+
+All write operations must use SQLite database transactions.
+
+15.3 Offline reliability
+
+If the application closes unexpectedly during a sale or payment:
+
+- Incomplete transactions must not be partially committed.
+- Previously committed transactions must remain intact.
+- On reopening, the application must recover safely.
+- Pending synchronization tasks must remain queued.
+
+15.4 Internet status
+
+Show a clear internet indicator.
+
+Do not display a misleading message suggesting that shop data is synchronized when it is not.
+
+Separate:
+
+- Local transaction saved.
+- Google statement synchronized.
+
+These are two different statuses.
+
+---
+
+16. MODULE 12: BACKUP AND RESTORE
+
+This module is critical.
+
+The application must support automatic and manual backups.
+
+16.1 Automatic local backup
+
+Implement scheduled automatic backups using Android WorkManager.
+
+Default schedule: Once daily.
+
+The backup must contain:
+
+- SQLite database.
+- Required database metadata.
+- Application schema version.
+- Backup creation time.
+- Database integrity information.
+- Audit history.
+- Pending synchronization queue.
+- Customer-to-sheet mappings.
+- Application settings, excluding unnecessary sensitive credentials.
+
+The backup must be encrypted before being written.
+
+16.2 Backup retention
+
+Recommended default:
+
+- Keep the latest 7 daily backups.
+- Keep the latest 4 weekly backups.
+- Keep the latest 3 monthly backups.
+
+The owner must be able to configure retention.
+
+Do not delete the most recent valid backup before confirming that a newer backup has been successfully created and verified.
+
+16.3 Backup location
+
+Automatic backups should initially be stored in app-private local storage.
+
+The app must show a warning that local backups on the same phone are not protection against phone loss or physical damage.
+
+Where supported, provide a setting to automatically back up to an attached USB storage device.
+
+If USB storage is unavailable, queue the external backup request and notify the owner.
+
+16.4 Manual backup
+
+Provide a Backup Now button.
+
+Allow the owner to export an encrypted backup through Android's Storage Access Framework to:
+
+- USB drive.
+- Another phone.
+- Memory card.
+- Other supported external storage.
+
+Do not require internet.
+
+16.5 Backup encryption
+
+Use authenticated encryption, preferably AES-256-GCM with a cryptographically secure random nonce.
+
+Derive or protect the backup encryption key using a secure key-management design.
+
+A backup password, if used, must be processed through a strong password-based key derivation function such as Argon2id or an appropriately configured PBKDF2 implementation.
+
+Do not hardcode backup passwords.
+
+Clearly explain that losing the recovery secret may make encrypted backups unrecoverable.
+
+16.6 Backup verification
+
+Before marking a backup successful:
+
+- Confirm file creation.
+- Confirm non-zero file size.
+- Verify encryption metadata.
+- Verify authenticated decryption in a temporary verification process.
+- Run database integrity checks on the restored copy.
+- Confirm required tables and schema version.
+
+16.7 Restore process
+
+Restoration must:
+
+1. Require owner authentication.
+2. Ask for backup file.
+3. Ask for backup recovery secret if required.
+4. Verify authenticity and integrity.
+5. Check compatibility.
+6. Create a safety backup of current data.
+7. Display backup date and contents.
+8. Require explicit confirmation.
+9. Restore safely.
+10. Run database integrity checks.
+11. Verify financial ledger consistency.
+12. Restore pending synchronization tasks without duplicating published transactions.
+13. Record the restore event.
+
+Never silently overwrite current data.
+
+---
+
+17. MODULE 13: SECURITY ARCHITECTURE
+
+Security must be implemented at the database, application, authentication, file storage and integration levels.
+
+Security cannot be guaranteed absolutely, but the application must follow strong practical security engineering principles.
+
+17.1 Authentication
+
+Implement:
+
+- Owner PIN.
+- Optional biometric login.
+- Secure PIN change.
+- Failed login attempt tracking.
+- Progressive login delays.
+- Automatic session locking.
+- Manual logout.
+
+PINs must never be stored as plaintext.
+
+Use a salted, slow password hashing algorithm appropriate for short PINs, with rate limiting and a protected recovery process.
+
+Biometric authentication should unlock a protected key or authentication session, not bypass the database encryption architecture.
+
+17.2 Device security
+
+Use Android Keystore to protect encryption keys.
+
+Use hardware-backed security when available.
+
+Do not assume every device supports hardware-backed keys.
+
+Use Android's secure storage mechanisms.
+
+Detect obvious compromised-device conditions, such as root access, where practical.
+
+If a compromised environment is detected, display a warning and apply documented restrictions to sensitive actions.
+
+Do not rely exclusively on root detection for security.
+
+17.3 Database security
+
+Use SQLCipher for encrypted SQLite storage.
+
+Requirements:
+
+- Database encryption at rest.
+- Secure key generation.
+- Key protection through Android Keystore.
+- No hardcoded encryption key.
+- No plaintext temporary database copies.
+- Secure temporary file handling.
+- Database integrity checks.
+- Parameterized SQL queries.
+- Database migration validation.
+- Safe transaction handling.
+
+Never expose direct database access to customers.
+
+17.4 Application permissions
+
+Request only necessary Android permissions.
+
+Do not request broad file access if Android's Storage Access Framework can satisfy backup and export requirements.
+
+Camera permission should only be requested when barcode scanning is enabled.
+
+Do not collect unnecessary contacts, location, microphone or SMS data.
+
+17.5 Network security
+
+The application must use HTTPS/TLS for Google API communication.
+
+Never transmit sensitive data through plain HTTP.
+
+Do not disable TLS certificate verification.
+
+Do not store access tokens in logs.
+
+Do not include financial information in crash reports.
+
+17.6 Input validation
+
+Validate all inputs at both UI and domain/database layers.
+
+Examples:
+
+- Amount cannot be negative unless the operation explicitly supports a reversal.
+- Quantity must be valid.
+- Product ID must exist.
+- Customer ID must exist.
+- Transaction references must be valid.
+- Required fields cannot be empty.
+- Numeric values must be within safe limits.
+- Dates must be valid.
+- Invalid or malformed data must be rejected.
+
+Do not rely solely on Flutter form validation.
+
+17.7 Audit logs
+
+Record important events, including:
+
+- Login success and failure.
+- Customer creation.
+- Customer profile changes.
+- Product creation.
+- Product price changes.
+- Stock changes.
+- Sales.
+- Payments.
+- Udhaar transactions.
+- Transaction reversals.
+- Manual adjustments.
+- Backup creation.
+- Backup restoration.
+- Google account connection.
+- Customer sharing changes.
+- Synchronization failures.
+- Application security setting changes.
+
+Each audit entry should contain:
+
+- Audit ID.
+- Event type.
+- Timestamp.
+- User ID.
+- Entity type.
+- Entity ID.
+- Action description.
+- Relevant before/after metadata where appropriate.
+- Previous audit hash.
+- Current audit hash.
+
+17.8 Tamper detection
+
+Implement a hash-linked audit log.
+
+For example:
+
+Current Hash = SHA-256(previous hash + canonicalized audit record).
+
+Additionally, use a device-protected HMAC key where feasible to make unauthorized audit-record modification detectable.
+
+Important limitations:
+
+A hash chain is tamper-evident, not absolute tamper prevention. Someone with full control of a compromised device and its keys may be able to bypass local protections.
+
+Provide periodic integrity verification.
+
+If verification fails:
+
+- Display a critical warning.
+- Prevent silent correction of the audit history.
+- Preserve the original database for investigation.
+- Create an incident log where possible.
+- Require owner review.
+
+Do not automatically destroy or overwrite suspicious records.
+
+17.9 Financial transaction protection
+
+Completed financial transactions must be immutable through normal user operations.
+
+Corrections must use compensating entries.
+
+The application must not provide a normal delete button for completed financial transactions.
+
+Critical actions must require explicit confirmation.
+
+17.10 Screen and file privacy
+
+Provide an optional setting to obscure sensitive information in the application switcher.
+
+Use secure temporary files for PDF and Excel generation.
+
+Delete temporary files when no longer needed.
+
+Never expose backup files through public shared storage without explicit owner action.
+
+---
+
+18. DATABASE DESIGN
+
+The database must be normalized, indexed appropriately and protected by foreign key constraints.
+
+Use UUIDs for stable record identifiers.
+
+Use UTC timestamps internally, while displaying dates and times in the configured local timezone.
+
+Use integer paise for monetary values.
+
+Do not use floating-point numbers for accounting.
+
+18.1 Required tables
+
+1. app_settings
+
+Fields:
+
+- id
+- shop_name
+- shop_address
+- shop_phone
+- shop_email
+- currency
+- timezone
+- tax_configuration
+- backup_configuration
+- security_configuration
+- created_at
+- updated_at
+
+2. users
+
+Fields:
+
+- id
+- name
+- role
+- pin_hash
+- status
+- created_at
+- updated_at
+
+3. customers
+
+Fields:
+
+- id
+- name
+- phone
+- email
+- address
+- notes
+- opening_balance_paise
+- status
+- created_at
+- updated_at
+
+4. products
+
+Fields:
+
+- id
+- name
+- sku
+- barcode
+- category_id
+- brand
+- unit
+- purchase_price_paise
+- selling_price_paise
+- minimum_stock
+- status
+- created_at
+- updated_at
+
+5. categories
+
+Fields:
+
+- id
+- name
+- description
+- created_at
+- updated_at
+
+6. customer_transactions
+
+Fields:
+
+- id
+- customer_id
+- transaction_type
+- debit_paise
+- credit_paise
+- description
+- reference_type
+- reference_id
+- reversal_of_transaction_id
+- transaction_date
+- created_at
+- created_by
+- status
+
+7. sales
+
+Fields:
+
+- id
+- invoice_number
+- customer_id
+- subtotal_paise
+- discount_paise
+- tax_paise
+- total_paise
+- amount_received_paise
+- credit_amount_paise
+- status
+- sale_date
+- created_at
+
+8. sale_items
+
+Fields:
+
+- id
+- sale_id
+- product_id
+- product_name_snapshot
+- quantity
+- unit_price_paise
+- purchase_cost_snapshot_paise
+- discount_paise
+- tax_paise
+- line_total_paise
+
+9. payments
+
+Fields:
+
+- id
+- customer_id
+- amount_paise
+- payment_method
+- reference_number
+- payment_date
+- notes
+- status
+- created_at
+
+10. suppliers
+
+Fields:
+
+- id
+- name
+- phone
+- email
+- address
+- opening_payable_paise
+- status
+- created_at
+- updated_at
+
+11. purchases
+
+Fields:
+
+- id
+- supplier_id
+- invoice_number
+- subtotal_paise
+- discount_paise
+- tax_paise
+- total_paise
+- amount_paid_paise
+- purchase_date
+- status
+- created_at
+
+12. purchase_items
+
+Fields:
+
+- id
+- purchase_id
+- product_id
+- quantity
+- purchase_price_paise
+- discount_paise
+- tax_paise
+- line_total_paise
+
+13. stock_movements
+
+Fields:
+
+- id
+- product_id
+- movement_type
+- quantity
+- reference_type
+- reference_id
+- reason
+- created_at
+- created_by
+
+14. supplier_transactions
+
+Fields:
+
+- id
+- supplier_id
+- transaction_type
+- debit_paise
+- credit_paise
+- reference_id
+- description
+- transaction_date
+- created_at
+
+Define the debit/credit convention for supplier liabilities separately and consistently in the implementation.
+
+15. expenses
+
+Fields:
+
+- id
+- category
+- amount_paise
+- description
+- payment_method
+- expense_date
+- created_at
+- status
+
+16. audit_logs
+
+Fields:
+
+- id
+- user_id
+- event_type
+- entity_type
+- entity_id
+- event_data
+- previous_hash
+- current_hash
+- created_at
+
+17. customer_shares
+
+Fields:
+
+- id
+- customer_id
+- google_account_email
+- spreadsheet_id
+- spreadsheet_url
+- sharing_status
+- permission_status
+- created_at
+- updated_at
+- last_successful_sync_at
+
+18. sync_outbox
+
+Fields:
+
+- id
+- event_uuid
+- customer_id
+- entity_id
+- event_type
+- payload_version
+- sync_status
+- retry_count
+- next_retry_at
+- last_error
+- created_at
+- updated_at
+
+19. sync_history
+
+Fields:
+
+- id
+- customer_id
+- event_id
+- operation
+- status
+- error_code
+- error_message
+- started_at
+- completed_at
+
+20. backup_history
+
+Fields:
+
+- id
+- backup_path
+- backup_type
+- backup_size
+- backup_version
+- integrity_status
+- created_at
+- verified_at
+
+18.2 Database constraints
+
+Implement:
+
+- Primary keys.
+- Foreign keys.
+- Unique transaction IDs.
+- Unique invoice numbers.
+- Appropriate indexes.
+- NOT NULL constraints.
+- Valid transaction types.
+- Amount validation.
+- Referential integrity.
+
+Enable SQLite foreign key enforcement.
+
+Never rely solely on application UI logic to maintain database integrity.
+
+18.3 Ledger consistency
+
+Customer balances must be derived from:
+
+Opening balance + ledger debits - ledger credits.
+
+Stock balances must be derived from stock movement history.
+
+Supplier balances must be derived from supplier transaction history.
+
+Do not maintain manually editable financial totals as the authoritative value.
+
+Cache calculated values only if the application verifies them against the ledger.
+
+---
+
+19. DATA INTEGRITY AND ACCOUNTING RULES
+
+All financial and inventory operations must use atomic database transactions.
+
+For example, a sale must either:
+
+- Save the sale.
+- Save sale items.
+- Update stock movements.
+- Record payments.
+- Record customer credit.
+- Create audit entries.
+- Create synchronization tasks.
+
+Or it must save none of them.
+
+No partially committed sale is permitted.
+
+19.1 Transaction IDs
+
+Generate a UUID for every financial transaction.
+
+IDs must remain stable across backups, restores and synchronization.
+
+Never reuse transaction IDs.
+
+19.2 Historical pricing
+
+Store product name, selling price and relevant cost snapshots inside sale items.
+
+Changing a product's current price must not alter historical invoices.
+
+19.3 Date and time
+
+Store timestamps in UTC internally.
+
+Display them using the configured local timezone.
+
+Preserve the original business transaction date separately from the record creation timestamp.
+
+Backdated entries must be explicitly identified and audited.
+
+19.4 Rounding
+
+Use integer paise arithmetic.
+
+Define explicit rounding rules for percentage discounts and taxes.
+
+Use the same rounding rules throughout billing, reporting and statement generation.
+
+19.5 Concurrency
+
+Although the first version uses one primary device, the database must protect against simultaneous operations from background tasks and foreground UI.
+
+Use transactions and safe locking strategies.
+
+---
+
+20. DATA EXPORT AND IMPORT
+
+20.1 Excel export
+
+Support:
+
+- Complete customer ledger.
+- Individual customer statement.
+- Product inventory.
+- Sales.
+- Purchases.
+- Expenses.
+- Supplier ledger.
+- Daily reports.
+- Monthly reports.
+
+Use ".xlsx" format.
+
+Exported statements should include formulas only where appropriate.
+
+The generated file must also contain the calculated values so it remains useful when opened in software that does not recalculate formulas.
+
+20.2 PDF export
+
+Support:
+
+- Customer statement.
+- Sale invoice.
+- Purchase report.
+- Daily sales summary.
+- Outstanding report.
+- Inventory report.
+- Expense report.
+
+PDFs must be readable on mobile devices and printable.
+
+20.3 Import
+
+Provide optional CSV/XLSX import for initial product and customer migration.
+
+Import must include:
+
+- File validation.
+- Column mapping.
+- Duplicate detection.
+- Preview.
+- Error reporting.
+- Owner confirmation.
+- Import audit record.
+
+Never import arbitrary formulas as executable content.
+
+Treat imported spreadsheet data as untrusted input.
+
+---
+
+21. APPLICATION SETTINGS
+
+Provide settings for:
+
+- Shop name.
+- Shop contact information.
+- Currency.
+- Timezone.
+- Invoice numbering.
+- Tax configuration.
+- Default payment methods.
+- Negative stock policy.
+- Low-stock thresholds.
+- PIN management.
+- Biometric authentication.
+- Automatic locking.
+- Backup frequency.
+- Backup retention.
+- Google account connection.
+- Customer statement configuration.
+- Synchronization preferences.
+- Theme.
+- Export preferences.
+- Data recovery.
+
+Changing critical settings must be recorded in audit history.
+
+---
+
+22. ERROR HANDLING AND RECOVERY
+
+The application must handle:
+
+- Insufficient storage.
+- Database errors.
+- Failed database migrations.
+- Application crash.
+- Device restart.
+- Interrupted backup.
+- Interrupted restoration.
+- Google API errors.
+- Invalid OAuth credentials.
+- Network loss.
+- Corrupted export file.
+- Invalid imported spreadsheet.
+- Failed synchronization.
+- Duplicate synchronization request.
+- Invalid customer reference.
+- Insufficient permissions.
+
+Show understandable error messages.
+
+Do not expose stack traces, encryption keys, access tokens or sensitive database details in the user interface.
+
+Record technical diagnostic information without logging customer financial information unnecessarily.
+
+If the database integrity check fails, stop risky writes where necessary, preserve the original database and guide the owner through recovery.
+
+---
+
+23. PERFORMANCE AND NON-FUNCTIONAL REQUIREMENTS
+
+Target a normal Android phone with limited storage and moderate hardware.
+
+Recommended initial targets:
+
+- App launch: approximately 3 seconds on a supported device under normal conditions.
+- Local customer search: under 1 second for 10,000 customer records under normal conditions.
+- Local product search: under 1 second for 10,000 product records under normal conditions.
+- Standard sale transaction: under 1 second for typical transactions, excluding optional exports.
+- Dashboard load: under 2 seconds for ordinary shop data.
+- Offline operations: no network dependency.
+- Backup: execute in background without freezing the interface.
+- Synchronization: execute in background without blocking normal shop operations.
+
+These are targets, not guarantees for every Android device.
+
+Use pagination for large lists.
+
+Add database indexes for frequently searched fields.
+
+Use lazy loading for transaction histories.
+
+Avoid unnecessary full-table scans.
+
+The application must support Android's normal lifecycle, including backgrounding, process termination and device restart.
+
+---
+
+24. TESTING REQUIREMENTS
+
+The AI development agent must implement tests alongside development.
+
+24.1 Unit tests
+
+Test:
+
+- Customer balance calculation.
+- Payment calculation.
+- Partial payment.
+- Overpayment.
+- Sale calculation.
+- Discounts.
+- Tax calculations.
+- Stock calculation.
+- Purchase calculation.
+- Supplier balance calculation.
+- Profit calculation.
+- Reversal transactions.
+- Date filtering.
+- Financial rounding.
+
+24.2 Database tests
+
+Test:
+
+- Database creation.
+- Encryption.
+- Foreign keys.
+- Transaction rollback.
+- Database migration.
+- Duplicate prevention.
+- Ledger integrity.
+- Backup restoration.
+- Corrupted backup detection.
+- Audit hash verification.
+
+24.3 Offline tests
+
+The application must be tested with:
+
+- Airplane mode enabled.
+- Wi-Fi disabled.
+- Mobile data disabled.
+- Internet disconnected during sale.
+- Internet disconnected during payment.
+- Internet disconnected during synchronization.
+- App terminated while an update is pending.
+- Device restarted while updates are pending.
+
+All local operations must remain functional.
+
+24.4 Google synchronization tests
+
+Test:
+
+- First-time Google account authorization.
+- Spreadsheet creation.
+- Customer permission assignment.
+- Successful transaction synchronization.
+- Multiple queued transactions.
+- Duplicate retry.
+- Token expiration.
+- Revoked authorization.
+- Deleted spreadsheet.
+- API rate limit.
+- Temporary network failure.
+- Customer access revocation.
+- External sheet modification.
+- Reconciliation.
+
+24.5 Backup tests
+
+Test:
+
+- Automatic backup.
+- Manual backup.
+- USB backup.
+- Backup to another phone.
+- Wrong recovery password.
+- Corrupted backup.
+- Interrupted backup.
+- Restoration.
+- Restoration after app reinstall.
+- Restoration after database migration.
+
+24.6 Security tests
+
+Perform:
+
+- PIN brute-force resistance testing.
+- Database encryption verification.
+- Storage inspection.
+- Sensitive log inspection.
+- API authorization review.
+- OAuth token storage review.
+- Unauthorized customer access testing.
+- Cross-customer data access testing.
+- SQL injection testing.
+- Input validation testing.
+- Audit log modification testing.
+- Backup tampering testing.
+- Dependency vulnerability scanning.
+
+Security testing must be documented.
+
+---
+
+25. DEVELOPMENT PHASES
+
+Develop the application in the following sequence.
+
+Phase 1: Project foundation
+
+- Flutter project setup.
+- Clean Architecture.
+- Database initialization.
+- Database encryption.
+- Owner authentication.
+- Secure key management.
+- Database migration framework.
+
+Phase 2: Core shop operations
+
+- Dashboard.
+- Customer management.
+- Product management.
+- Udhaar ledger.
+- Payment collection.
+- Inventory.
+- Sales and billing.
+
+Phase 3: Business management
+
+- Purchases.
+- Suppliers.
+- Supplier payments.
+- Expenses.
+- Reports.
+- Analytics.
+
+Phase 4: Customer statements
+
+- Google OAuth.
+- Spreadsheet creation.
+- Customer sharing permissions.
+- Sync outbox.
+- Background synchronization.
+- Retry mechanism.
+- Sync history.
+- Reconciliation.
+
+Phase 5: Backup and security
+
+- Automatic backup.
+- Manual backup.
+- USB export.
+- Restore workflow.
+- Audit logs.
+- Tamper detection.
+- Security hardening.
+
+Phase 6: Export and finishing
+
+- PDF statements.
+- Excel statements.
+- CSV export.
+- Invoice generation.
+- UI improvements.
+- Error handling.
+- Accessibility.
+
+Phase 7: Testing and release
+
+- Unit tests.
+- Integration tests.
+- Offline tests.
+- Security tests.
+- Performance tests.
+- Release APK.
+- Installation guide.
+- User manual.
+
+---
+
+26. ACCEPTANCE CRITERIA
+
+The project must not be considered complete until all of the following are satisfied.
+
+Offline functionality
+
+[ ] Application starts without internet after initial setup.
+
+[ ] Owner can log in offline.
+
+[ ] Owner can create customers offline.
+
+[ ] Owner can add products offline.
+
+[ ] Owner can record udhaar offline.
+
+[ ] Owner can receive payments offline.
+
+[ ] Owner can create sales offline.
+
+[ ] Inventory updates correctly offline.
+
+[ ] Reports work offline.
+
+[ ] PDF and Excel exports work offline.
+
+Financial integrity
+
+[ ] Every financial transaction has a unique ID.
+
+[ ] Customer balances are calculated from the ledger.
+
+[ ] Stock is calculated from stock movements.
+
+[ ] Completed transactions cannot be silently deleted.
+
+[ ] Corrections use reversal entries.
+
+[ ] All financial changes appear in audit history.
+
+[ ] All monetary calculations use integer paise.
+
+Customer synchronization
+
+[ ] Owner can connect a Google account.
+
+[ ] A separate spreadsheet can be created for each customer.
+
+[ ] Customer receives Viewer permission only.
+
+[ ] New udhaar updates the correct customer spreadsheet.
+
+[ ] Payments update the correct customer spreadsheet.
+
+[ ] Multiple offline updates synchronize when internet returns.
+
+[ ] Repeated retries do not create duplicates.
+
+[ ] Customer cannot edit their statement.
+
+[ ] One customer cannot access another customer's private spreadsheet through the application's sharing process.
+
+[ ] Synchronization failure never affects local transactions.
+
+Backup and restore
+
+[ ] Automatic local backups work.
+
+[ ] Manual encrypted backup works.
+
+[ ] Backup to external storage works.
+
+[ ] Backup integrity is verified.
+
+[ ] Restore works successfully.
+
+[ ] Failed restoration does not destroy the existing database.
+
+[ ] Financial records remain consistent after restoration.
+
+Security
+
+[ ] Database is encrypted.
+
+[ ] PIN is not stored as plaintext.
+
+[ ] Sensitive keys are protected.
+
+[ ] No Google service-account private key is embedded in the APK.
+
+[ ] No sensitive tokens appear in logs.
+
+[ ] Unauthorized access is rejected.
+
+[ ] Audit integrity checks work.
+
+[ ] Security errors are displayed appropriately.
+
+[ ] Customer access can be revoked.
+
+---
+
+27. PROJECT DELIVERABLES
+
+The AI development agent must deliver all of the following.
+
+1. Complete Flutter source code.
+2. Complete database schema.
+3. Database migration scripts.
+4. Google Sheets integration.
+5. OAuth implementation.
+6. Backup and restore implementation.
+7. Security implementation.
+8. Automated test suite.
+9. README.md.
+10. Installation instructions.
+11. Configuration instructions.
+12. Google Cloud project setup guide.
+13. Google API authorization setup guide.
+14. Database architecture documentation.
+15. Security documentation.
+16. Backup and recovery guide.
+17. Customer sharing guide.
+18. Release APK.
+19. Build instructions.
+20. Known limitations and unresolved issues report.
+
+The source code must be maintained in a Git repository.
+
+Never provide an APK alone without source code and build instructions.
+
+---
+
+28. IMPORTANT INSTRUCTIONS FOR THE AI DEVELOPMENT AGENT
+
+These instructions are mandatory.
+
+1. Do not build a prototype that merely looks functional. Implement real database operations.
+
+2. Do not use dummy customer records or fake financial transactions in the production application.
+
+3. Do not use Google Sheets as the primary database.
+
+4. Do not require internet for normal shop operations.
+
+5. Do not store sensitive keys or passwords directly in source code.
+
+6. Do not embed Google service-account private keys in the Android application.
+
+7. Do not provide customer Editor access.
+
+8. Do not make customer spreadsheets public by default.
+
+9. Do not allow historical financial transactions to be silently deleted or modified.
+
+10. Do not calculate financial values using floating-point arithmetic.
+
+11. Do not mark synchronization successful without verifying the remote operation.
+
+12. Do not allow a synchronization failure to interrupt local business operations.
+
+13. Do not delete local records after synchronization.
+
+14. Do not overwrite a working database during backup restoration without first preserving it.
+
+15. Do not claim that a hash chain makes a compromised device tamper-proof.
+
+16. Do not skip unit tests, integration tests or security tests.
+
+17. Do not put all business logic inside UI screens.
+
+18. Use modular, readable, maintainable code.
+
+19. Document all important business rules.
+
+20. If a requirement is technically impossible or depends on an external service, explain the limitation and propose a safe alternative instead of pretending it works.
+
+21. Before implementing each phase, provide a summary of the proposed files, modules and database changes.
+
+22. After each phase, run tests and report the actual results.
+
+23. Maintain a development checklist and update it as requirements are completed.
+
+24. Never claim a security feature is implemented merely because a settings screen or button exists. Verify the underlying enforcement.
+
+25. Do not release the application until the critical acceptance criteria pass.
+
+---
+
+29. FINAL PROJECT DEFINITION
+
+The final application must function as a complete offline-first digital shop management system.
+
+Its local database must remain the primary authority for all shop records.
+
+The Google Sheets integration must be an optional internet-dependent feature that automatically publishes individual customer statements.
+
+The application must preserve data integrity, protect sensitive information, support external encrypted backups and provide reliable recovery.
+
+The most important success condition is this:
+
+Even if the internet stops working completely, the owner must still be able to run the entire shop, maintain every customer account, record every sale and payment, manage all inventory, generate reports and back up the business data.
+
+When internet returns, customer statements must synchronize automatically without duplicate transactions or loss of local information.
+
+End of Software Requirements Specification.

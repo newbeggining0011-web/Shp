@@ -1,0 +1,6 @@
+{
+  "name": "Shop Manager",
+  "description": "Offline-first retail shop management with encrypted SQLite Udhaar khata ledger, POS billing, inventory, backups, and automatic customer Google Sheets sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
