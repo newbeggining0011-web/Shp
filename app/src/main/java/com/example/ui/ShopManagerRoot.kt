@@ -365,6 +365,7 @@ private fun AuthenticatedShopShell(viewModel: ShopViewModel) {
                                     sales = sales
                                 )
                                 "khata" -> KhataScreen(
+                                    viewModel = viewModel,
                                     customers = customers,
                                     onOpenCustomerDetail = { selectedCustomerId = it },
                                     onAddUdhaar = { cid, amt, desc, notes -> viewModel.addUdhaar(cid, amt, desc, notes) },

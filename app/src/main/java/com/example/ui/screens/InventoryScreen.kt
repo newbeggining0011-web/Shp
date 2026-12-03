@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.DateTimeUtils
 import com.example.core.util.MoneyUtils
+import com.example.core.util.SearchMatcher
 import com.example.data.local.dao.ProductWithStockRow
 import com.example.data.local.entity.CategoryEntity
 import com.example.domain.model.StockMovementType
@@ -79,21 +80,19 @@ fun InventoryScreen(
     var historyProduct by remember { mutableStateOf<ProductWithStockRow?>(null) }
     var showScanner by remember { mutableStateOf(false) }
 
-    val filtered = remember(products, search, filterMode, selectedCategoryId) {
-        products.filter { p ->
-            val matchSearch = search.isBlank() ||
-                p.name.contains(search, ignoreCase = true) ||
-                p.sku.contains(search, ignoreCase = true) ||
-                p.barcode.contains(search, ignoreCase = true)
+    val searchResult = remember(products, search, filterMode, selectedCategoryId) {
+        val base = products.filter { p ->
             val matchCat = selectedCategoryId == null || p.categoryId == selectedCategoryId
             val matchStock = when (filterMode) {
                 "LOW" -> p.availableStockMillis > 0L && p.availableStockMillis <= p.minimumStockMillis
                 "OUT" -> p.availableStockMillis <= 0L
                 else -> true
             }
-            matchSearch && matchCat && matchStock
+            matchCat && matchStock
         }
+        SearchMatcher.search(base, search) { p -> listOf(p.name, p.sku, p.barcode, p.brand) }
     }
+    val filtered = searchResult.items
 
     Scaffold(
         floatingActionButton = {
@@ -153,6 +152,15 @@ fun InventoryScreen(
                         label = { Text(cat.name) }
                     )
                 }
+            }
+
+            if (searchResult.isFuzzyMatchUsed && filtered.isNotEmpty() && search.isNotBlank()) {
+                Text(
+                    "Showing closest matches for \"${search.trim()}\"",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
             }
 
             if (filtered.isEmpty()) {

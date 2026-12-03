@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudQueue
@@ -25,7 +26,8 @@ import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.DateTimeUtils
 import com.example.core.util.MoneyUtils
+import com.example.core.util.SearchMatcher
 import com.example.data.export.TableExportSpec
 import com.example.data.local.dao.CustomerBalanceRow
 import com.example.data.local.dao.CustomerShareWithCustomerRow
@@ -81,6 +84,7 @@ import com.example.ui.theme.WarningAmber
 
 @Composable
 fun KhataScreen(
+    viewModel: ShopViewModel,
     customers: List<CustomerBalanceRow>,
     onOpenCustomerDetail: (String) -> Unit,
     onAddUdhaar: (customerId: String, amountPaise: Long, desc: String, notes: String) -> Unit,
@@ -90,20 +94,17 @@ fun KhataScreen(
     var onlyOutstanding by remember { mutableStateOf(true) }
     var showUdhaarDialog by remember { mutableStateOf(false) }
     var showPayDialog by remember { mutableStateOf(false) }
+    var showImportBookDialog by remember { mutableStateOf(false) }
     var preselectedCustomerId by remember { mutableStateOf<String?>(null) }
 
     val activeCustomers = remember(customers) { customers.filter { it.status == "ACTIVE" } }
     val totalReceivable = remember(customers) { customers.sumOf { it.balancePaise.coerceAtLeast(0L) } }
 
-    val filtered = remember(customers, search, onlyOutstanding) {
-        customers.filter { c ->
-            val matchQuery = search.isBlank() ||
-                c.name.contains(search, ignoreCase = true) ||
-                c.phone.contains(search, ignoreCase = true)
-            val matchBalance = !onlyOutstanding || c.balancePaise != 0L
-            matchQuery && matchBalance
-        }
+    val searchResult = remember(customers, search, onlyOutstanding) {
+        val base = customers.filter { c -> !onlyOutstanding || c.balancePaise != 0L }
+        SearchMatcher.search(base, search) { c -> listOf(c.name, c.phone) }
     }
+    val filtered = searchResult.items
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(10.dp))
@@ -161,6 +162,15 @@ fun KhataScreen(
                 selected = !onlyOutstanding,
                 onClick = { onlyOutstanding = false },
                 label = { Text("All Ledgers") }
+            )
+        }
+
+        if (searchResult.isFuzzyMatchUsed && filtered.isNotEmpty() && search.isNotBlank()) {
+            Text(
+                "Showing closest matches for \"${search.trim()}\"",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp)
             )
         }
 
@@ -223,11 +233,25 @@ fun KhataScreen(
         AddUdhaarDialog(
             customers = activeCustomers,
             initialCustomerId = preselectedCustomerId,
+            onOpenImportBook = { selectedCid ->
+                preselectedCustomerId = selectedCid
+                showUdhaarDialog = false
+                showImportBookDialog = true
+            },
             onConfirm = { cid, amount, desc, notes ->
                 onAddUdhaar(cid, amount, desc, notes)
                 showUdhaarDialog = false
             },
             onDismiss = { showUdhaarDialog = false }
+        )
+    }
+
+    if (showImportBookDialog) {
+        ImportKhatabookDialog(
+            viewModel = viewModel,
+            customers = activeCustomers,
+            initialCustomerId = preselectedCustomerId,
+            onDismiss = { showImportBookDialog = false }
         )
     }
 
@@ -255,15 +279,11 @@ fun CustomersScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showMergeDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(customers, search, showInactive) {
-        customers.filter { c ->
-            val statusMatch = if (showInactive) true else c.status == "ACTIVE"
-            val queryMatch = search.isBlank() ||
-                c.name.contains(search, ignoreCase = true) ||
-                c.phone.contains(search, ignoreCase = true)
-            statusMatch && queryMatch
-        }
+    val searchResult = remember(customers, search, showInactive) {
+        val base = customers.filter { c -> if (showInactive) true else c.status == "ACTIVE" }
+        SearchMatcher.search(base, search) { c -> listOf(c.name, c.phone, c.email.orEmpty()) }
     }
+    val filtered = searchResult.items
 
     Scaffold(
         floatingActionButton = {
@@ -307,6 +327,15 @@ fun CustomersScreen(
                         Text("Merge")
                     }
                 }
+            }
+
+            if (searchResult.isFuzzyMatchUsed && filtered.isNotEmpty() && search.isNotBlank()) {
+                Text(
+                    "Showing closest matches for \"${search.trim()}\"",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
             }
 
             if (filtered.isEmpty()) {
@@ -395,6 +424,7 @@ fun CustomerDetailScreen(
     var txFilter by remember { mutableStateOf("ALL") }
     var showEditDialog by remember { mutableStateOf(false) }
     var showUdhaarDialog by remember { mutableStateOf(false) }
+    var showImportBookDialog by remember { mutableStateOf(false) }
     var showPayDialog by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var txToReverse by remember { mutableStateOf<CustomerTransactionEntity?>(null) }
@@ -544,26 +574,49 @@ fun CustomerDetailScreen(
                             "Total Debit: ${MoneyUtils.formatInr(customer.totalDebitsPaise)} | Total Credit: ${MoneyUtils.formatInr(customer.totalCreditsPaise)}",
                             "Closing Outstanding Balance: ${MoneyUtils.formatInr(customer.balancePaise)}"
                         ),
-                        numericColumnIndices = setOf(4, 5, 6)
+                        numericColumnIndices = setOf(4, 5, 6),
+                        shopBannerLabel = settings?.shopName ?: "Shop Manager"
                     )
                 }
-                ExportActionRow(
-                    onPdf = {
-                        val bytes = viewModel.container.exportManager.generatePdfBytes(buildSpec())
-                        viewModel.exportAndShare("${customer.name}_Statement.pdf", "application/pdf", bytes)
-                    },
-                    onXlsx = {
-                        val bytes = viewModel.container.exportManager.generateXlsxBytes(buildSpec())
-                        viewModel.exportAndShare("${customer.name}_Statement.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes)
-                    },
-                    onCsv = {
-                        val bytes = viewModel.container.exportManager.generateCsvBytes(buildSpec())
-                        viewModel.exportAndShare("${customer.name}_Statement.csv", "text/csv", bytes)
-                    },
-                    onPrint = {
-                        viewModel.printTablePdf("${customer.name}_Statement", buildSpec())
+                val excelLastUpdated = remember(customer.id, rawLedger.size) {
+                    viewModel.getCustomerExcelLastUpdated(customer.id)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { viewModel.shareCustomerExcelToWhatsApp(customer.id) },
+                        modifier = Modifier.fillMaxWidth().testTag("whatsapp_excel_share_btn")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = "Send WhatsApp Excel")
+                        Spacer(Modifier.width(8.dp))
+                        Text("Send Updated Read-Only Excel to WhatsApp")
                     }
-                )
+                    Text(
+                        text = if (excelLastUpdated != null) {
+                            "Auto-synced Excel (${customer.phone}) · Updated ${DateTimeUtils.formatDateTime(excelLastUpdated, tz)} · Locked for customer"
+                        } else {
+                            "Auto-generates an attractive, read-only Excel statement for ${customer.phone}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ExportActionRow(
+                        onPdf = {
+                            val bytes = viewModel.container.exportManager.generatePdfBytes(buildSpec())
+                            viewModel.exportAndShare("${customer.name}_Statement.pdf", "application/pdf", bytes)
+                        },
+                        onXlsx = {
+                            val bytes = viewModel.container.exportManager.generateXlsxBytes(buildSpec())
+                            viewModel.exportAndShare("${customer.name}_Statement.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes)
+                        },
+                        onCsv = {
+                            val bytes = viewModel.container.exportManager.generateCsvBytes(buildSpec())
+                            viewModel.exportAndShare("${customer.name}_Statement.csv", "text/csv", bytes)
+                        },
+                        onPrint = {
+                            viewModel.printTablePdf("${customer.name}_Statement", buildSpec())
+                        }
+                    )
+                }
             }
 
             item {
@@ -632,7 +685,7 @@ fun CustomerDetailScreen(
                             if (tx.status != "REVERSED" && !tx.transactionType.contains("REVERSAL")) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { txToReverse = tx }) {
-                                        Icon(Icons.Filled.Undo, contentDescription = null)
+                                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
                                         Text("Reverse / Correct")
                                     }
@@ -662,11 +715,24 @@ fun CustomerDetailScreen(
         AddUdhaarDialog(
             customers = listOf(customer),
             initialCustomerId = customer.id,
+            onOpenImportBook = {
+                showUdhaarDialog = false
+                showImportBookDialog = true
+            },
             onConfirm = { cid, amount, desc, notes ->
                 viewModel.addUdhaar(cid, amount, desc, notes)
                 showUdhaarDialog = false
             },
             onDismiss = { showUdhaarDialog = false }
+        )
+    }
+
+    if (showImportBookDialog && customer != null) {
+        ImportKhatabookDialog(
+            viewModel = viewModel,
+            customers = listOf(customer),
+            initialCustomerId = customer.id,
+            onDismiss = { showImportBookDialog = false }
         )
     }
 
@@ -683,10 +749,11 @@ fun CustomerDetailScreen(
     }
 
     if (txToReverse != null) {
+        val reverseTarget = txToReverse!!
         ReverseOrCorrectTxDialog(
-            tx = txToReverse!!,
+            tx = reverseTarget,
             onConfirm = { reason, newDebit, newCredit, newDesc ->
-                viewModel.reverseCustomerTx(txToReverse!!.id, reason, newDebit, newCredit, newDesc)
+                viewModel.reverseCustomerTx(reverseTarget.id, reason, newDebit, newCredit, newDesc)
                 txToReverse = null
             },
             onDismiss = { txToReverse = null }
@@ -695,13 +762,15 @@ fun CustomerDetailScreen(
 
     if (showShareDialog && customer != null) {
         var emailInput by remember { mutableStateOf(share?.googleAccountEmail ?: customer.email.orEmpty()) }
+        val existingSheetUrl = share?.spreadsheetUrl.orEmpty()
+        val existingError = share?.lastError.orEmpty()
         AlertDialog(
             onDismissRequest = { showShareDialog = false },
             title = { Text("Customer Google Sheet Sharing") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Creates a private spreadsheet for ${customer.name} with Viewer-only access. Customers without a Google account can use offline PDF/XLSX statements.",
+                        "Creates a live private spreadsheet for ${customer.name} with read-only Viewer access, auto-updated whenever their ledger changes.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -711,16 +780,26 @@ fun CustomerDetailScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (!share?.spreadsheetUrl.isNullOrBlank()) {
+                    if (existingSheetUrl.isNotBlank()) {
                         Text(
-                            "Sheet URL: ${share!!.spreadsheetUrl}",
+                            "Sheet URL: $existingSheetUrl",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.shareCustomerSheetLinkToWhatsApp(customer.id, existingSheetUrl)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Send Live Sheet Link to WhatsApp")
+                        }
                     }
-                    if (!share?.lastError.isNullOrBlank()) {
+                    if (existingError.isNotBlank()) {
                         Text(
-                            "Last sync note: ${share!!.lastError}",
+                            "Last sync note: $existingError",
                             style = MaterialTheme.typography.labelSmall,
                             color = UdhaarDebitRed
                         )
@@ -857,16 +936,21 @@ private fun CustomerEditorDialog(
 private fun AddUdhaarDialog(
     customers: List<CustomerBalanceRow>,
     initialCustomerId: String?,
+    onOpenImportBook: (selectedCustomerId: String) -> Unit,
     onConfirm: (customerId: String, amountPaise: Long, desc: String, notes: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedId by remember { mutableStateOf(initialCustomerId ?: customers.firstOrNull()?.id.orEmpty()) }
     var expanded by remember { mutableStateOf(false) }
+    var custSearch by remember { mutableStateOf("") }
     var amountStr by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
     val selectedCustomer = customers.firstOrNull { it.id == selectedId }
+    val filteredCustomers = remember(customers, custSearch) {
+        SearchMatcher.search(customers, custSearch) { c -> listOf(c.name, c.phone) }.items
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -883,13 +967,30 @@ private fun AddUdhaarDialog(
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        customers.forEach { c ->
+                        if (customers.size > 3) {
+                            OutlinedTextField(
+                                value = custSearch,
+                                onValueChange = { custSearch = it },
+                                placeholder = { Text("Search name or phone…") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        filteredCustomers.take(25).forEach { c ->
                             DropdownMenuItem(
                                 text = { Text("${c.name} (${MoneyUtils.formatInr(c.balancePaise)})") },
-                                onClick = { selectedId = c.id; expanded = false }
+                                onClick = { selectedId = c.id; expanded = false; custSearch = "" }
                             )
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = { onOpenImportBook(selectedId) },
+                    modifier = Modifier.fillMaxWidth().testTag("open_khatabook_import_btn")
+                ) {
+                    Icon(Icons.Filled.UploadFile, contentDescription = "Import Physical Khatabook")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Import from Physical Book (Photo/PDF/Excel)")
                 }
                 OutlinedTextField(
                     value = amountStr,
@@ -937,12 +1038,16 @@ private fun ReceivePaymentDialog(
 ) {
     var selectedId by remember { mutableStateOf(initialCustomerId ?: customers.firstOrNull()?.id.orEmpty()) }
     var expanded by remember { mutableStateOf(false) }
+    var custSearch by remember { mutableStateOf("") }
     var amountStr by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(PaymentMethod.CASH) }
     var ref by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
     val selectedCustomer = customers.firstOrNull { it.id == selectedId }
+    val filteredCustomers = remember(customers, custSearch) {
+        SearchMatcher.search(customers, custSearch) { c -> listOf(c.name, c.phone) }.items
+    }
     val payPaise = MoneyUtils.parseRupeesToPaise(amountStr) ?: 0L
     val remaining = (selectedCustomer?.balancePaise ?: 0L) - payPaise
 
@@ -961,10 +1066,19 @@ private fun ReceivePaymentDialog(
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        customers.forEach { c ->
+                        if (customers.size > 3) {
+                            OutlinedTextField(
+                                value = custSearch,
+                                onValueChange = { custSearch = it },
+                                placeholder = { Text("Search name or phone…") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        filteredCustomers.take(25).forEach { c ->
                             DropdownMenuItem(
                                 text = { Text("${c.name} (${MoneyUtils.formatInr(c.balancePaise)})") },
-                                onClick = { selectedId = c.id; expanded = false }
+                                onClick = { selectedId = c.id; expanded = false; custSearch = "" }
                             )
                         }
                     }

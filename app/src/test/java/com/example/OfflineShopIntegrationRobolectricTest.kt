@@ -8,6 +8,8 @@ import com.example.core.security.SecurePreferences
 import com.example.core.security.SessionManager
 import com.example.core.security.UserRole
 import com.example.data.export.ExportManager
+import com.example.data.export.ImportedKhatabookEntryType
+import com.example.data.export.KhatabookImportParser
 import com.example.data.export.SpreadsheetImportHelper
 import com.example.data.export.TableExportSpec
 import com.example.data.local.ShopDatabase
@@ -23,6 +25,7 @@ import com.example.domain.model.CartLineInput
 import com.example.domain.model.ExpenseCategory
 import com.example.domain.model.PaymentMethod
 import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -184,5 +187,102 @@ class OfflineShopIntegrationRobolectricTest {
         val prefs = SecurePreferences(context, crypto)
         val defaultObscure = runBlocking { prefs.obscureRecents.first() }
         assertEquals(false, defaultObscure)
+    }
+
+    @Test
+    fun `physical khatabook parser extracts udhaar and payment rows cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val importer = SpreadsheetImportHelper(context)
+        val parser = KhatabookImportParser(context, importer)
+
+        val rawOcr = """
+            Date  Description  Debit  Credit
+            12/05/2026 Sugar 5kg & Oil 450.00
+            14/05/2026 Cash jama 200
+            16-05-26 Atta 10kg 380 Dr
+            18/05/2026 UPI GPay payment 150
+        """.trimIndent()
+
+        val entries = parser.parseLinesFromText(rawOcr)
+        assertEquals(4, entries.size)
+        assertEquals(ImportedKhatabookEntryType.UDHAAR, entries[0].type)
+        assertEquals(45_000L, entries[0].amountPaise)
+        assertEquals(ImportedKhatabookEntryType.PAYMENT, entries[1].type)
+        assertEquals(20_000L, entries[1].amountPaise)
+        assertEquals(ImportedKhatabookEntryType.UDHAAR, entries[2].type)
+        assertEquals(38_000L, entries[2].amountPaise)
+        assertEquals(ImportedKhatabookEntryType.PAYMENT, entries[3].type)
+        assertEquals(15_000L, entries[3].amountPaise)
+    }
+
+    @Test
+    fun `attractive customer XLSX embeds banner image, read-only sheetProtection, and PDF wraps long rows`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val exporter = ExportManager(context)
+        val spec = TableExportSpec(
+            title = "Kirana Store — Customer Statement",
+            subtitleLines = listOf(
+                "Customer: Heera Lal Pal (9876543210)",
+                "Opening Balance: ₹500.00"
+            ),
+            headers = listOf("Date", "Time", "Type", "Description", "Debit", "Credit", "Balance"),
+            rows = (1..35).map { idx ->
+                listOf(
+                    "02 Dec 2026",
+                    "10:15 AM",
+                    "MANUAL_UDHAAR",
+                    "Item batch #$idx with a very long physical khatabook description including Basmati Rice, Mustard Oil, Sugar & Spices",
+                    "250.00",
+                    "0.00",
+                    "${250 * idx}.00"
+                )
+            },
+            summaryLines = listOf("Closing Outstanding Balance: ₹8,750.00"),
+            numericColumnIndices = setOf(4, 5, 6),
+            shopBannerLabel = "Kirana Store"
+        )
+
+        val xlsxFile = exporter.writeCustomerProtectedExcel("cust_heera", spec)
+        assertTrue(xlsxFile.exists() && xlsxFile.length() > 500)
+
+        val entryNames = mutableListOf<String>()
+        var sheetXml = ""
+        ZipInputStream(xlsxFile.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entryNames.add(entry.name)
+                if (entry.name == "xl/worksheets/sheet1.xml") {
+                    sheetXml = String(zis.readBytes())
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        assertTrue(entryNames.contains("xl/media/image1.png"))
+        assertTrue(entryNames.contains("xl/drawings/drawing1.xml"))
+        assertTrue(sheetXml.contains("<sheetProtection"))
+        assertTrue(sheetXml.contains("<drawing r:id=\"rId1\"/>"))
+
+        val pageBitmaps = mutableListOf<android.graphics.Bitmap>()
+        val pageCount = exporter.renderPdfPages(
+            spec = spec,
+            onStartPage = {
+                val bmp = android.graphics.Bitmap.createBitmap(595, 842, android.graphics.Bitmap.Config.ARGB_8888)
+                pageBitmaps.add(bmp)
+                android.graphics.Canvas(bmp)
+            },
+            onFinishPage = {}
+        )
+        assertTrue(pageCount >= 2)
+        assertEquals(pageCount, pageBitmaps.size)
+        pageBitmaps.forEach { it.recycle() }
+
+        val widths = exporter.computeProportionalWidths(spec.headers, spec.numericColumnIndices, 539f)
+        assertTrue(widths[3] > widths[0]) // Description column wider than Date column
+        assertEquals("919876543210", exporter.normalizeWhatsAppPhone("+91 98765-43210"))
+        assertEquals("919876543210", exporter.normalizeWhatsAppPhone("9876543210"))
+
+        // Preserve DB schema version 1 so upgrades never wipe existing customer data
+        assertEquals(1, ShopDatabase.SCHEMA_VERSION)
     }
 }

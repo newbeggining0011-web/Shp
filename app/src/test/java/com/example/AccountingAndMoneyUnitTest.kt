@@ -2,6 +2,7 @@ package com.example
 
 import com.example.core.util.InputValidator
 import com.example.core.util.MoneyUtils
+import com.example.core.util.SearchMatcher
 import com.example.data.local.entity.CustomerTransactionEntity
 import com.example.data.local.entity.ExpenseEntity
 import com.example.data.local.entity.SaleEntity
@@ -126,6 +127,26 @@ class AccountingAndMoneyUnitTest {
     fun `spreadsheet import sanitizer neutralizes formula injection`() {
         assertEquals("SUM(A1:A2)", InputValidator.sanitizeSpreadsheetCell("=SUM(A1:A2)"))
         assertEquals("cmd", InputValidator.sanitizeSpreadsheetCell("+@cmd"))
+    }
+
+    @Test
+    fun `fuzzy search matches phonetic and typo variations like hira lal pal and heera lal paap`() {
+        val customers = listOf("Ramesh Kumar", "Heera Lal Pal", "Suresh Gupta", "Mohan Lal")
+
+        val exactPhonetic = SearchMatcher.search(customers, "hira lal pal") { listOf(it) }
+        assertEquals("Heera Lal Pal", exactPhonetic.items.firstOrNull())
+
+        val singlePhonetic = SearchMatcher.search(customers, "hira") { listOf(it) }
+        assertEquals("Heera Lal Pal", singlePhonetic.items.firstOrNull())
+
+        val partial = SearchMatcher.search(customers, "heera lal") { listOf(it) }
+        assertEquals("Heera Lal Pal", partial.items.firstOrNull())
+
+        val typoLastWord = SearchMatcher.search(customers, "heera lal paap") { listOf(it) }
+        assertEquals("Heera Lal Pal", typoLastWord.items.firstOrNull())
+
+        val unrelated = SearchMatcher.search(customers, "zxywvut") { listOf(it) }
+        assertEquals(0, unrelated.items.size)
     }
 
     private fun tx(id: String, debit: Long, credit: Long, date: Long) = CustomerTransactionEntity(

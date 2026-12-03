@@ -16,7 +16,10 @@ import com.example.core.util.DateTimeUtils
 import com.example.core.util.InputValidator
 import com.example.core.util.MoneyUtils
 import com.example.data.backup.BackupPreviewInfo
+import com.example.data.export.ImportedKhatabookEntryType
 import com.example.data.export.ImportedSpreadsheetPreview
+import com.example.data.export.KhatabookImportResult
+import com.example.data.export.ParsedKhatabookEntry
 import com.example.data.export.TableExportSpec
 import com.example.data.integration.OAuthStepResult
 import com.example.data.integration.SyncWorker
@@ -419,7 +422,8 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         notes: String?,
         openingBalancePaise: Long
     ) = launchSafely("Customer saved locally") {
-        container.customerRepo.addCustomer(name, phone, email, address, notes, openingBalancePaise)
+        val cid = container.customerRepo.addCustomer(name, phone, email, address, notes, openingBalancePaise)
+        refreshCustomerProtectedExcel(cid)
     }
 
     fun updateCustomer(
@@ -429,8 +433,9 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         email: String?,
         address: String?,
         notes: String?
-    ) = launchSafely("Customer updated") {
+    ) = launchSafely("Customer updated & Excel synced") {
         container.customerRepo.updateCustomer(customerId, name, phone, email, address, notes)
+        refreshCustomerProtectedExcel(customerId)
         triggerBackgroundSync()
     }
 
@@ -438,10 +443,12 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         if (active) "Customer activated" else "Customer deactivated (history preserved)"
     ) {
         container.customerRepo.setCustomerActiveStatus(customerId, active)
+        refreshCustomerProtectedExcel(customerId)
     }
 
     fun mergeCustomers(sourceId: String, targetId: String) = launchSafely("Customer accounts merged with audit trail") {
         container.customerRepo.mergeCustomers(sourceId, targetId)
+        refreshCustomerProtectedExcel(targetId)
         triggerBackgroundSync()
     }
 
@@ -451,8 +458,9 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         description: String,
         notes: String,
         dateUtc: Long = System.currentTimeMillis()
-    ) = launchSafely("Udhaar saved to local ledger") {
+    ) = launchSafely("Udhaar saved & customer statement updated") {
         container.customerRepo.addManualUdhaar(customerId, amountPaise, description, dateUtc, notes)
+        refreshCustomerProtectedExcel(customerId)
         triggerBackgroundSync()
     }
 
@@ -463,7 +471,7 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         referenceNumber: String,
         notes: String,
         dateUtc: Long = System.currentTimeMillis()
-    ) = launchSafely("Payment recorded in local ledger") {
+    ) = launchSafely("Payment recorded & customer statement updated") {
         val policy = container.authRepo.parseShopPolicyConfig(settings.value).overpaymentPolicy
         container.customerRepo.receivePayment(
             customerId = customerId,
@@ -474,6 +482,7 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
             notes = notes,
             overpaymentPolicy = policy
         )
+        refreshCustomerProtectedExcel(customerId)
         triggerBackgroundSync()
     }
 
@@ -484,6 +493,7 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
         replacementCreditPaise: Long? = null,
         replacementDesc: String? = null
     ) = launchSafely("Reversal entry posted (original preserved)") {
+        val existingTx = container.database.customerTransactionDao().getById(txId)
         container.customerRepo.reverseAndOptionallyCorrectTransaction(
             originalTxId = txId,
             reason = reason,
@@ -491,6 +501,9 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
             replacementCreditPaise = replacementCreditPaise,
             replacementDescription = replacementDesc
         )
+        if (existingTx != null) {
+            refreshCustomerProtectedExcel(existingTx.customerId)
+        }
         triggerBackgroundSync()
     }
 
@@ -569,12 +582,19 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
             allowNegativeStockOverride = overrideNegativeStock || policy.allowNegativeStock,
             notes = notes
         )
+        if (!customerId.isNullOrBlank()) {
+            refreshCustomerProtectedExcel(customerId)
+        }
         triggerBackgroundSync()
         withContext(Dispatchers.Main) { onCreated(saleId) }
     }
 
     fun reverseSale(saleId: String, reason: String) = launchSafely("Sale reversed & stock restored") {
+        val sale = container.database.salesDao().getSaleById(saleId)
         container.inventorySalesRepo.reverseSale(saleId, reason)
+        if (!sale?.customerId.isNullOrBlank()) {
+            refreshCustomerProtectedExcel(sale!!.customerId!!)
+        }
         triggerBackgroundSync()
     }
 
@@ -830,6 +850,185 @@ class ShopViewModel(val container: AppContainer) : ViewModel() {
             }
             require(imported > 0) { "No valid product rows found (expected: Name, SKU, Barcode, Unit, BuyPrice, SellPrice, Stock)" }
         }
+
+    // Physical Khatabook Import (Photo / PDF / Excel / CSV / Pasted Text)
+    fun parseKhatabookUri(
+        uri: Uri,
+        forcedKind: String? = null,
+        onResult: (KhatabookImportResult) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    container.khatabookImportParser.parseUri(uri, forcedKind)
+                }
+                onResult(res)
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not read physical khatabook file"
+                onError(msg)
+                _uiEvents.emit(UiEvent.Snackbar(msg, isError = true))
+            }
+        }
+    }
+
+    fun reparseKhatabookText(rawText: String, sourceLabel: String = "Manual / OCR Text"): KhatabookImportResult {
+        val entries = container.khatabookImportParser.parseLinesFromText(rawText)
+        return KhatabookImportResult(
+            sourceLabel = sourceLabel,
+            rawExtractedText = rawText,
+            entries = entries,
+            warnings = if (entries.isEmpty()) listOf("No valid amount rows parsed from text.") else emptyList()
+        )
+    }
+
+    fun commitKhatabookEntries(
+        customerId: String,
+        entries: List<ParsedKhatabookEntry>,
+        paymentMethod: PaymentMethod = PaymentMethod.CASH
+    ) = launchSafely("Physical Khatabook entries imported") {
+        val selected = entries.filter { it.selected && it.amountPaise > 0L }
+            .sortedBy { it.dateMillis }
+        require(selected.isNotEmpty()) { "Select at least one valid entry to import" }
+        val policy = container.authRepo.parseShopPolicyConfig(settings.value).overpaymentPolicy
+
+        for (entry in selected) {
+            val cleanDesc = entry.description.trim().ifBlank {
+                if (entry.type == ImportedKhatabookEntryType.UDHAAR) "Imported Khata Udhaar" else "Imported Khata Payment"
+            }
+            if (entry.type == ImportedKhatabookEntryType.UDHAAR) {
+                container.customerRepo.addManualUdhaar(
+                    customerId = customerId,
+                    amountPaise = entry.amountPaise,
+                    description = cleanDesc,
+                    transactionDateUtc = entry.dateMillis,
+                    notes = "Imported from physical khatabook"
+                )
+            } else {
+                container.customerRepo.receivePayment(
+                    customerId = customerId,
+                    amountPaise = entry.amountPaise,
+                    paymentMethod = paymentMethod,
+                    paymentDateUtc = entry.dateMillis,
+                    referenceNumber = "",
+                    notes = cleanDesc,
+                    overpaymentPolicy = policy
+                )
+            }
+        }
+        refreshCustomerProtectedExcel(customerId)
+        triggerBackgroundSync()
+    }
+
+    // Customer Protected Auto-Synced Excel & WhatsApp Sharing
+    suspend fun buildCustomerStatementSpec(customerId: String): TableExportSpec {
+        val customer = container.database.customerDao().getById(customerId)
+            ?: throw IllegalArgumentException("Customer not found")
+        val shopSettings = container.database.settingsDao().getSettingsOnce()
+        val shopName = shopSettings?.shopName ?: "Shop Manager"
+        val tz = shopSettings?.timezone ?: DateTimeUtils.DEFAULT_TIMEZONE
+        val rawLedger = container.database.customerTransactionDao().getCustomerLedgerOnce(customerId)
+        val runningRows = AccountingEngine.computeRunningBalances(customer.openingBalancePaise, rawLedger)
+        val totalDebits = rawLedger.sumOf { it.debitPaise }
+        val totalCredits = rawLedger.sumOf { it.creditPaise }
+        val closingBalance = runningRows.lastOrNull()?.runningBalancePaise ?: customer.openingBalancePaise
+
+        return TableExportSpec(
+            title = "$shopName — Customer Statement",
+            subtitleLines = listOf(
+                "Customer: ${customer.name} (${customer.phone})",
+                "Generated: ${DateTimeUtils.formatDateTime(System.currentTimeMillis(), tz)} · Currency: INR (₹)",
+                "Opening Balance: ${MoneyUtils.formatInr(customer.openingBalancePaise)}"
+            ),
+            headers = listOf("Date", "Time", "Type", "Description", "Debit", "Credit", "Balance"),
+            rows = runningRows.map { entry ->
+                val t = entry.transaction
+                listOf(
+                    DateTimeUtils.formatDate(t.transactionDate, tz),
+                    DateTimeUtils.formatTime(t.transactionDate, tz),
+                    t.transactionType,
+                    t.description,
+                    MoneyUtils.formatPlainDecimal(t.debitPaise),
+                    MoneyUtils.formatPlainDecimal(t.creditPaise),
+                    MoneyUtils.formatPlainDecimal(entry.runningBalancePaise)
+                )
+            },
+            summaryLines = listOf(
+                "Total Debit: ${MoneyUtils.formatInr(totalDebits)} | Total Credit: ${MoneyUtils.formatInr(totalCredits)}",
+                "Closing Outstanding Balance: ${MoneyUtils.formatInr(closingBalance)}"
+            ),
+            numericColumnIndices = setOf(4, 5, 6),
+            shopBannerLabel = shopName
+        )
+    }
+
+    suspend fun refreshCustomerProtectedExcel(customerId: String): java.io.File {
+        val spec = buildCustomerStatementSpec(customerId)
+        return container.exportManager.writeCustomerProtectedExcel(customerId, spec)
+    }
+
+    fun getCustomerExcelLastUpdated(customerId: String): Long? =
+        container.exportManager.getCustomerSheetLastUpdated(customerId)
+
+    fun shareCustomerExcelToWhatsApp(customerId: String) {
+        viewModelScope.launch {
+            try {
+                val intent = withContext(Dispatchers.IO) {
+                    val customer = container.database.customerDao().getById(customerId)
+                        ?: throw IllegalArgumentException("Customer not found")
+                    val shopSettings = container.database.settingsDao().getSettingsOnce()
+                    val shopName = shopSettings?.shopName ?: "Shop Manager"
+                    val ledger = container.database.customerTransactionDao().getCustomerLedgerOnce(customerId)
+                    val balance = AccountingEngine.computeCustomerBalance(customer.openingBalancePaise, ledger)
+                    val xlsxFile = refreshCustomerProtectedExcel(customerId)
+                    container.exportManager.buildWhatsAppExcelIntent(
+                        customerName = customer.name,
+                        customerPhone = customer.phone,
+                        shopName = shopName,
+                        balanceText = MoneyUtils.formatInr(balance),
+                        xlsxFile = xlsxFile
+                    )
+                }
+                _uiEvents.emit(UiEvent.ShareIntent(intent))
+            } catch (e: Exception) {
+                _uiEvents.emit(UiEvent.Snackbar(e.message ?: "WhatsApp Excel share failed", isError = true))
+            }
+        }
+    }
+
+    fun shareCustomerSheetLinkToWhatsApp(customerId: String, sheetUrl: String) {
+        viewModelScope.launch {
+            try {
+                val intent = withContext(Dispatchers.IO) {
+                    val customer = container.database.customerDao().getById(customerId)
+                        ?: throw IllegalArgumentException("Customer not found")
+                    val shopSettings = container.database.settingsDao().getSettingsOnce()
+                    val shopName = shopSettings?.shopName ?: "Shop Manager"
+                    val ledger = container.database.customerTransactionDao().getCustomerLedgerOnce(customerId)
+                    val balance = AccountingEngine.computeCustomerBalance(customer.openingBalancePaise, ledger)
+                    val message = buildString {
+                        append("Namaste ${customer.name},\n")
+                        append("View your live auto-updated read-only Khata ledger from $shopName:\n")
+                        append("$sheetUrl\n")
+                        append("Current Outstanding Balance: ${MoneyUtils.formatInr(balance)}")
+                    }
+                    container.exportManager.buildWhatsAppMessageIntent(customer.phone, message)
+                }
+                _uiEvents.emit(UiEvent.ShareIntent(intent))
+            } catch (e: Exception) {
+                _uiEvents.emit(UiEvent.Snackbar(e.message ?: "WhatsApp link share failed", isError = true))
+            }
+        }
+    }
+
+    fun rebuildAllCustomerProtectedExcels() = launchSafely("Updated all customer read-only Excel sheets") {
+        val allCustomers = container.database.customerDao().getAllCustomersOnce()
+        for (c in allCustomers) {
+            if (c.status == "ACTIVE") {
+                refreshCustomerProtectedExcel(c.id)
+            }
+        }
+    }
 
     // Helpers for reports & customer detail
     fun observeCustomer(customerId: String) = container.customerRepo.observeCustomer(customerId)

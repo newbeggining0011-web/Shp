@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.DateTimeUtils
 import com.example.core.util.MoneyUtils
+import com.example.core.util.SearchMatcher
 import com.example.data.export.TableExportSpec
 import com.example.data.local.dao.CustomerBalanceRow
 import com.example.data.local.dao.ProductWithStockRow
@@ -110,17 +111,16 @@ fun SalesPosScreen(
     var selectedSaleForInvoice by remember { mutableStateOf<SaleWithCustomerRow?>(null) }
     var saleToReverse by remember { mutableStateOf<SaleWithCustomerRow?>(null) }
 
-    val activeProducts = remember(products, search) {
-        products.filter {
-            it.status == "ACTIVE" && (
-                search.isBlank() ||
-                    it.name.contains(search, ignoreCase = true) ||
-                    it.barcode.contains(search, ignoreCase = true) ||
-                    it.sku.contains(search, ignoreCase = true)
-                )
-        }
+    var customerSearch by remember { mutableStateOf("") }
+    val activeProductSearch = remember(products, search) {
+        val activeOnly = products.filter { it.status == "ACTIVE" }
+        SearchMatcher.search(activeOnly, search) { p -> listOf(p.name, p.barcode, p.sku, p.brand) }
     }
+    val activeProducts = activeProductSearch.items
     val activeCustomers = remember(customers) { customers.filter { it.status == "ACTIVE" } }
+    val filteredPosCustomers = remember(activeCustomers, customerSearch) {
+        SearchMatcher.search(activeCustomers, customerSearch) { c -> listOf(c.name, c.phone) }.items
+    }
 
     fun addProductToCart(p: ProductWithStockRow) {
         val idx = cartLines.indexOfFirst { it.productId == p.id }
@@ -206,6 +206,15 @@ fun SalesPosScreen(
                         )
                     }
                 } else {
+                    if (activeProductSearch.isFuzzyMatchUsed && search.isNotBlank()) {
+                        item {
+                            Text(
+                                "Closest product matches for \"${search.trim()}\"",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(activeProducts.take(30), key = { it.id }) { prod ->
@@ -297,14 +306,23 @@ fun SalesPosScreen(
                                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                                     )
                                     ExposedDropdownMenu(expanded = customerDropdown, onDismissRequest = { customerDropdown = false }) {
+                                        OutlinedTextField(
+                                            value = customerSearch,
+                                            onValueChange = { customerSearch = it },
+                                            placeholder = { Text("Search customer name or phone…") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
                                         DropdownMenuItem(
                                             text = { Text("Walk-in Customer (No Udhaar)") },
-                                            onClick = { selectedCustomerId = null; customerDropdown = false }
+                                            onClick = { selectedCustomerId = null; customerDropdown = false; customerSearch = "" }
                                         )
-                                        activeCustomers.forEach { c ->
+                                        filteredPosCustomers.take(25).forEach { c ->
                                             DropdownMenuItem(
                                                 text = { Text("${c.name} (${c.phone})") },
-                                                onClick = { selectedCustomerId = c.id; customerDropdown = false }
+                                                onClick = { selectedCustomerId = c.id; customerDropdown = false; customerSearch = "" }
                                             )
                                         }
                                     }

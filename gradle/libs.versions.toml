@@ -45,6 +45,7 @@ sqliteKtx = "2.5.0"
 biometric = "1.1.0"
 workRuntimeKtx = "2.10.0"
 mlkitBarcode = "17.3.0"
+mlkitTextRecognition = "16.0.1"
 playServicesAuth = "21.3.0"
 
 
@@ -105,6 +106,7 @@ androidx-sqlite-ktx = { group = "androidx.sqlite", name = "sqlite-ktx", version.
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcode" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 
 

@@ -139,6 +139,7 @@ class SpreadsheetImportHelper(private val context: Context) {
         parser.setInput(xmlBytes.inputStream(), "UTF-8")
         var currentRow = mutableListOf<String>()
         var cellType = ""
+        var cellRef = ""
         var inValue = false
         var inInlineText = false
         val textBuf = StringBuilder()
@@ -150,6 +151,7 @@ class SpreadsheetImportHelper(private val context: Context) {
                     "row" -> currentRow = mutableListOf()
                     "c" -> {
                         cellType = parser.getAttributeValue(null, "t").orEmpty()
+                        cellRef = parser.getAttributeValue(null, "r").orEmpty()
                         textBuf.clear()
                     }
                     "v" -> inValue = true
@@ -165,7 +167,19 @@ class SpreadsheetImportHelper(private val context: Context) {
                             "s" -> raw.toIntOrNull()?.let { sharedStrings.getOrNull(it) }.orEmpty()
                             else -> InputValidator.sanitizeSpreadsheetCell(raw)
                         }
-                        currentRow.add(resolved)
+                        val targetCol = colIndexFromRef(cellRef)
+                        if (targetCol >= 0) {
+                            while (currentRow.size < targetCol) {
+                                currentRow.add("")
+                            }
+                            if (targetCol == currentRow.size) {
+                                currentRow.add(resolved)
+                            } else {
+                                currentRow[targetCol] = resolved
+                            }
+                        } else {
+                            currentRow.add(resolved)
+                        }
                     }
                     "row" -> if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
                 }
@@ -173,5 +187,15 @@ class SpreadsheetImportHelper(private val context: Context) {
             event = parser.next()
         }
         return rows
+    }
+
+    private fun colIndexFromRef(ref: String): Int {
+        val letters = ref.takeWhile { it.isLetter() }.uppercase()
+        if (letters.isEmpty()) return -1
+        var col = 0
+        for (ch in letters) {
+            col = col * 26 + (ch - 'A' + 1)
+        }
+        return col - 1
     }
 }

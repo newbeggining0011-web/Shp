@@ -6,6 +6,7 @@ import com.example.core.security.SecurePreferences
 import com.example.core.security.SessionManager
 import com.example.data.backup.BackupManager
 import com.example.data.export.ExportManager
+import com.example.data.export.KhatabookImportParser
 import com.example.data.export.SpreadsheetImportHelper
 import com.example.data.integration.CustomerSheetSyncService
 import com.example.data.integration.GoogleApiClientFactory
@@ -30,6 +31,7 @@ class AppContainer(val appContext: Context) {
     val networkObserver = NetworkConnectivityObserver(appContext)
     val exportManager = ExportManager(appContext)
     val importHelper = SpreadsheetImportHelper(appContext)
+    val khatabookImportParser = KhatabookImportParser(appContext, importHelper)
 
     private val sheetsApi by lazy { GoogleApiClientFactory.createSheetsApi() }
     private val driveApi by lazy { GoogleApiClientFactory.createDriveApi() }
