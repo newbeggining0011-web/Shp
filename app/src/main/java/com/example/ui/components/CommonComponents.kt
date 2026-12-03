@@ -430,6 +430,7 @@ fun ConfirmDangerDialog(
  * CameraX + ML Kit on-device barcode scanner with runtime CAMERA permission
  * and a manual SKU/barcode entry fallback.
  */
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 @Composable
 fun BarcodeScannerDialog(
     onBarcodeDetected: (String) -> Unit,
@@ -488,7 +489,6 @@ fun BarcodeScannerDialog(
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .build()
                                 analysis.setAnalyzer(executor) { imageProxy ->
-                                    @androidx.camera.core.ExperimentalGetImage
                                     val mediaImage = imageProxy.image
                                     if (mediaImage != null && !detectedOnce) {
                                         val input = InputImage.fromMediaImage(
